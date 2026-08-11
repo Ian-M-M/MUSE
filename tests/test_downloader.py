@@ -2,13 +2,14 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from config_downloader import DownloadConfig
 from downloader import Downloader
+from yt_dlp.utils import DownloadError
 
 
 class DownloaderTests(unittest.TestCase):
@@ -98,6 +99,29 @@ class DownloaderTests(unittest.TestCase):
         self.assertEqual(options["format"], "140/251/18/best")
         self.assertFalse(options["quiet"])
         self.assertFalse(options["no_warnings"])
+        self.assertEqual(options["remote_components"], ["ejs:github"])
+
+    def test_youtube_format_failure_retries_with_all_clients(self):
+        config = self.make_config()
+        first_context = MagicMock()
+        second_context = MagicMock()
+        first_ydl = first_context.__enter__.return_value
+        second_ydl = second_context.__enter__.return_value
+        first_ydl.download.side_effect = DownloadError("Requested format is not available")
+        second_ydl.download.return_value = 0
+
+        with patch("downloader.yt_dlp.YoutubeDL", side_effect=[first_context, second_context]) as youtube_dl:
+            Downloader().download_youtube(
+                "https://www.youtube.com/watch?v=fWS0-c8U7g4",
+                "EU4 Kings Court",
+                "out/Chill",
+                config,
+            )
+
+        first_options = youtube_dl.call_args_list[0].args[0]
+        second_options = youtube_dl.call_args_list[1].args[0]
+        self.assertNotIn("extractor_args", first_options)
+        self.assertEqual(second_options["extractor_args"], {"youtube": {"player_client": ["all"]}})
 
 
 if __name__ == "__main__":
