@@ -79,7 +79,25 @@ class DownloaderTests(unittest.TestCase):
 
         options = youtube_dl.call_args.args[0]
         self.assertFalse(options["ignoreerrors"])
-        self.assertEqual(options["format"], "bestaudio/best")
+
+    def test_youtube_options_cover_storyboard_only_format_fallback(self):
+        config = self.make_config()
+
+        with patch("downloader.yt_dlp.YoutubeDL") as youtube_dl:
+            ydl = youtube_dl.return_value.__enter__.return_value
+            ydl.download.return_value = 0
+
+            Downloader().download_youtube(
+                "https://www.youtube.com/watch?v=fWS0-c8U7g4",
+                "EU4 Kings Court",
+                "out/Chill",
+                config,
+            )
+
+        options = youtube_dl.call_args.args[0]
+        self.assertEqual(options["format"], "140/251/18/best")
+        self.assertFalse(options["quiet"])
+        self.assertFalse(options["no_warnings"])
 
 
 if __name__ == "__main__":
